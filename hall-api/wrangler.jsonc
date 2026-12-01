@@ -1,0 +1,15 @@
+// Cloudflare Worker for the shared Yatzy Hall of fame & shame.
+// Deploy from this folder:      npx wrangler deploy
+// Create the table (once):      npx wrangler d1 execute dice-games-hall --remote --file=schema.sql
+{
+  "name": "dice-games-hall",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "dice-games-hall",
+      "database_id": "0e97ff00-7060-45c0-9bc9-62a2a5c9225e"
+    }
+  ]
+}
