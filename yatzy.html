@@ -254,6 +254,51 @@
       color: var(--soft)
     }
 
+    .hall-status {
+      margin: -8px 0 16px;
+      font-size: 14px;
+      opacity: .85
+    }
+
+    .hall-status.bad {
+      color: var(--gold);
+      opacity: 1
+    }
+
+    .hall-local {
+      background: var(--card);
+      color: var(--ink);
+      border-radius: 16px;
+      padding: 12px 14px;
+      margin: 0 0 16px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      box-shadow: inset 0 0 0 2px var(--gold)
+    }
+
+    .hall-local[hidden] {
+      display: none
+    }
+
+    .hall-local span {
+      flex: 1 1 200px
+    }
+
+    .hall-local button {
+      background: var(--accent);
+      color: var(--card);
+      font-weight: 700;
+      padding: 0 16px
+    }
+
+    .hf button:disabled,
+    .hall-local button:disabled {
+      opacity: .5;
+      cursor: default
+    }
+
     .halls {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
@@ -943,11 +988,15 @@
           <label>Score<input id="hScore" inputmode="numeric" maxlength="3" autocomplete="off" required></label>
           <label>Date<input id="hDate" type="date" required></label>
           <label class="chk"><input id="hDry" type="checkbox"> Dry-tzy</label>
-          <button type="submit">Add</button>
+          <button type="submit" id="hAdd">Add</button>
         </div>
         <datalist id="hNames"></datalist>
-        <p class="hint">Above 300 goes to the Hall of fame, below 170 to the Hall of shame. Saved on this device.</p>
+        <p class="hint">Above 300 goes to the Hall of fame, below 170 to the Hall of shame. Shared with everyone who uses
+          this site.</p>
       </form>
+      <p class="hall-status" id="hallStatus" aria-live="polite"></p>
+      <div class="hall-local" id="hallLocal" hidden><span id="hallLocalText"></span><button id="hallUpload">Upload
+          to the shared Hall</button></div>
       <div class="halls">
         <section class="hall fame">
           <h2>🏆 Hall of fame<small>above 300</small></h2>
@@ -1244,11 +1293,50 @@
         toast(M().throws === 1 ? 'Dry-tzy: 1 throw, bonus at 42' : 'Yatzy: 3 throws, bonus at 63');
       });
 
-      // Hall of fame & shame: kept on this device, entries are added by hand.
-      const HKEY = 'yatzy-hall-v1';
-      let hall = []; try { hall = JSON.parse(localStorage.getItem(HKEY)) || [] } catch (e) { }
-      if (!Array.isArray(hall)) hall = [];
-      const saveHall = () => { try { localStorage.setItem(HKEY, JSON.stringify(hall)) } catch (e) { } };
+      // Hall of fame & shame: shared by everyone, stored in a Cloudflare D1 database behind a small
+      // Worker (see hall-api/). Entries are added by hand. The last list fetched is cached on the
+      // device so the Hall still shows something offline.
+      const API = 'https://dice-games-hall.la-ine-dice.workers.dev';
+      const CACHE_KEY = 'yatzy-hall-cache', OLD_KEY = 'yatzy-hall-v1';
+      const readJSON = k => { try { const v = JSON.parse(localStorage.getItem(k)); return Array.isArray(v) ? v : [] } catch (e) { return [] } };
+      let hall = readJSON(CACHE_KEY);
+      let localOnly = readJSON(OLD_KEY); // entries saved on this phone before the Hall was shared
+      const saveCache = () => { try { localStorage.setItem(CACHE_KEY, JSON.stringify(hall)) } catch (e) { } };
+      async function api(method, path, body) {
+        const r = await fetch(API + path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+        let data = {}; try { data = await r.json() } catch (e) { }
+        if (!r.ok) throw new Error(data.error || 'Server error');
+        return data;
+      }
+      const status = (msg, bad) => { $('hallStatus').textContent = msg; $('hallStatus').classList.toggle('bad', !!bad) };
+      async function loadHall() {
+        status(hall.length ? 'Updating…' : 'Loading the Hall…');
+        try {
+          hall = (await api('GET', '/entries')).entries; saveCache();
+          status('🌍 Shared with everyone · up to date');
+        } catch (e) {
+          status(hall.length ? '⚠️ Offline: showing the last copy this phone saw' : '⚠️ Can\'t reach the Hall right now. Check your connection.', true);
+        }
+        renderHall();
+      }
+      function renderLocal() {
+        $('hallLocal').hidden = !localOnly.length;
+        $('hallLocalText').textContent = `This phone has ${localOnly.length} score${localOnly.length > 1 ? 's' : ''} saved only here, from before the Hall was shared.`;
+      }
+      $('hallUpload').onclick = async () => {
+        $('hallUpload').disabled = true;
+        const left = [];
+        for (const h of localOnly) {
+          try { const { entry } = await api('POST', '/entries', { name: h.name, score: h.score, date: h.date, mode: h.mode }); hall.push(entry) }
+          catch (e) { left.push(h) }
+        }
+        const sent = localOnly.length - left.length;
+        localOnly = left;
+        try { left.length ? localStorage.setItem(OLD_KEY, JSON.stringify(left)) : localStorage.removeItem(OLD_KEY) } catch (e) { }
+        $('hallUpload').disabled = false;
+        saveCache(); renderHall(); renderLocal();
+        toast(left.length ? `Uploaded ${sent}, ${left.length} failed. Try again later.` : `Uploaded ${sent} to the shared Hall 🎉`);
+      };
       const today = () => new Date().toLocaleDateString('sv');
       const fmtDate = d => { const x = new Date(d + 'T12:00'); return isNaN(x) ? d : x.toLocaleDateString('de-CH') };
       const qualifies = s => s > FAME_ABOVE || s < SHAME_BELOW;
@@ -1262,23 +1350,30 @@
         $('hNames').innerHTML = recent.map(r => `<option value="${esc(r)}">`).join('');
       }
 
-      $('hallForm').addEventListener('submit', e => {
+      $('hallForm').addEventListener('submit', async e => {
         e.preventDefault();
         const name = $('hName').value.trim(), raw = $('hScore').value.trim(), date = $('hDate').value || today();
         if (!name) return toast('Enter a name');
         if (!/^\d{1,3}$/.test(raw) || +raw > 375) return toast('Enter a score from 0 to 375');
         const score = +raw;
         if (!qualifies(score)) return toast(`Only above ${FAME_ABOVE} or below ${SHAME_BELOW}`);
-        hall.push({ id: newGid(), name, score, date, mode: $('hDry').checked ? 'dry' : 'classic' });
-        saveHall(); remember(name); renderHall();
-        $('hName').value = ''; $('hScore').value = ''; $('hName').focus();
-        toast(`${name} added to the Hall of ${score > FAME_ABOVE ? 'fame 🏆' : 'shame 🙈'}`);
+        $('hAdd').disabled = true;
+        try {
+          const { entry } = await api('POST', '/entries', { name, score, date, mode: $('hDry').checked ? 'dry' : 'classic' });
+          hall.push(entry); saveCache(); remember(name); renderHall();
+          $('hName').value = ''; $('hScore').value = ''; $('hName').focus();
+          toast(`${name} added to the Hall of ${score > FAME_ABOVE ? 'fame 🏆' : 'shame 🙈'}`);
+        } catch (err) {
+          toast(err.message === 'Failed to fetch' ? 'Couldn\'t reach the Hall. Check your connection.' : err.message);
+        } finally { $('hAdd').disabled = false }
       });
       $('pHall').addEventListener('click', e => {
         const b = e.target.closest('[data-del]'); if (!b) return;
         const h = hall.find(x => x.id === b.dataset.del); if (!h) return;
-        ask(`Delete ${h.name} · ${h.score}?`, `From ${fmtDate(h.date)}. This can't be undone.`, 'Delete', 'Cancel', () => {
-          hall = hall.filter(x => x !== h); saveHall(); renderHall()
+        ask(`Delete ${h.name} · ${h.score}?`, `From ${fmtDate(h.date)}. It disappears for everyone.`, 'Delete', 'Cancel', async () => {
+          try { await api('DELETE', '/entries/' + encodeURIComponent(h.id)) }
+          catch (err) { if (err.message !== 'Not found') return toast('Couldn\'t delete it. Check your connection.') }
+          hall = hall.filter(x => x !== h); saveCache(); renderHall();
         });
       });
 
@@ -1287,7 +1382,7 @@
         const hallTab = t === 'hall';
         $('pSheet').hidden = hallTab; $('pHall').hidden = !hallTab; $('barBottom').hidden = hallTab;
         $('tabSheet').setAttribute('aria-selected', !hallTab); $('tabHall').setAttribute('aria-selected', hallTab);
-        if (hallTab) { $('hDate').value || ($('hDate').value = today()); $('hDry').checked = S.mode === 'dry'; renderHall() }
+        if (hallTab) { $('hDate').value || ($('hDate').value = today()); $('hDry').checked = S.mode === 'dry'; renderHall(); renderLocal(); loadHall() }
         try { localStorage.setItem('yatzy-tab', t) } catch (e) { }
       }
       document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => setTab(b.dataset.tab));
