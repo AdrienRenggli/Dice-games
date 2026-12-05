@@ -95,6 +95,48 @@
       text-decoration: underline
     }
 
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px
+    }
+
+    .help-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 99px;
+      background: rgb(255 255 255/.16);
+      color: var(--on);
+      font-weight: 900;
+      font-size: 20px;
+      flex: none
+    }
+
+    .help-btn:hover {
+      background: rgb(255 255 255/.26)
+    }
+
+    #rules h4 {
+      margin: 14px 0 6px;
+      font-size: 16px
+    }
+
+    #rules ul {
+      margin: 0 0 12px;
+      padding-left: 20px;
+      color: var(--soft);
+      font-size: 15px
+    }
+
+    #rules li {
+      margin: 4px 0
+    }
+
+    #rules li b {
+      color: var(--ink)
+    }
+
     h1 {
       margin: 0;
       font-weight: 900;
@@ -944,7 +986,10 @@
 
 <body>
   <div class="wrap">
-    <a class="home" href="./">← All games</a>
+    <div class="topbar">
+      <a class="home" href="./">← All games</a>
+      <button class="help-btn" id="rulesBtn" aria-label="Game rules" title="Rules">?</button>
+    </div>
     <h1><svg viewBox="0 0 48 48" aria-hidden="true">
         <rect x="3" y="5" width="40" height="40" rx="9" fill="#00000033" />
         <rect x="4" y="2" width="40" height="40" rx="9" fill="#fbf6ec" />
@@ -1057,6 +1102,29 @@
       <p class="drum" id="rvWin" aria-live="polite"></p>
       <div class="row" id="rvBtns" hidden><button id="rvClose">Close</button><button id="rvAgain" class="ok">Play
           again</button></div>
+    </div>
+  </div>
+  <!-- rules -->
+  <div class="ov" id="rules" hidden>
+    <div class="box" role="dialog" aria-modal="true" aria-labelledby="rulesT">
+      <h3 id="rulesT">Yatzy Rules</h3>
+      <p>Fill all 15 boxes with 5 dice. If you can't score a roll, cross out a box for <b>0</b>. Totals stay hidden until every box is filled.</p>
+      <h4>Game modes</h4>
+      <ul>
+        <li><b>Yatzy (Classic):</b> Up to 3 throws per turn. Upper bonus of <b>25</b> at <b>63+</b> (3 of each).</li>
+        <li><b>Dry-tzy:</b> 1 throw per turn. Upper bonus of <b>25</b> at <b>42+</b> (2 of each).</li>
+      </ul>
+      <h4>Scoring</h4>
+      <ul>
+        <li><b>Upper section (Ones–Sixes):</b> Sum of the matching dice.</li>
+        <li><b>1 Pair, 2 Pairs, 3/4 of a kind, Full house, Chance:</b> Sum of the scoring dice.</li>
+        <li><b>Small straight (4 in a row):</b> Sum of the 4 dice — 1234 = <b>10</b>, 2345 = <b>14</b>, 3456 = <b>18</b>.</li>
+        <li><b>Large straight (5 in a row):</b> Sum of the 5 dice — 12345 = <b>15</b>, 23456 = <b>20</b>.</li>
+        <li><b>Yatzy (5 of a kind):</b> <b>50</b> points.</li>
+      </ul>
+      <h4>Hall of fame &amp; shame</h4>
+      <p>Scores above <b>300</b> qualify for the Hall of fame; scores below <b>170</b> go to the Hall of shame.</p>
+      <div class="row"><button id="rulesClose" class="ok">Got it</button></div>
     </div>
   </div>
   <div id="toast" role="status"></div>
@@ -1387,6 +1455,8 @@
       }
       document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => setTab(b.dataset.tab));
 
+      $('rulesBtn').onclick = () => { show('rules'); $('rulesClose').focus() };
+      $('rulesClose').onclick = () => hide('rules');
       document.querySelectorAll('.ov').forEach(o => o.addEventListener('click', e => { if (e.target === o) o.hidden = true }));
       document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.ov').forEach(o => o.hidden = true) });
 

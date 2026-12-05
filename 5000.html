@@ -115,6 +115,96 @@
       text-decoration: underline
     }
 
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px
+    }
+
+    .help-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 99px;
+      background: rgb(255 255 255/.16);
+      color: var(--on);
+      font-weight: 900;
+      font-size: 20px;
+      flex: none
+    }
+
+    .help-btn:hover {
+      background: rgb(255 255 255/.26)
+    }
+
+    #rules {
+      position: fixed;
+      inset: 0;
+      background: rgb(0 0 0/.55);
+      display: grid;
+      place-items: center;
+      padding: 16px;
+      z-index: 9
+    }
+
+    #rules[hidden] {
+      display: none
+    }
+
+    #rules .box {
+      background: var(--card);
+      color: var(--ink);
+      border-radius: 20px;
+      padding: 24px;
+      max-width: 460px;
+      width: 100%;
+      max-height: calc(100vh - 32px);
+      overflow-y: auto;
+      box-shadow: 0 20px 50px rgb(0 0 0/.4)
+    }
+
+    #rules h3 {
+      margin: 0 0 10px;
+      font-size: 24px;
+      line-height: 1.15
+    }
+
+    #rules h4 {
+      margin: 14px 0 6px;
+      font-size: 16px
+    }
+
+    #rules p,
+    #rules li {
+      color: var(--soft);
+      font-size: 15px
+    }
+
+    #rules p {
+      margin: 0 0 10px
+    }
+
+    #rules ul {
+      margin: 0 0 12px;
+      padding-left: 20px
+    }
+
+    #rules li {
+      margin: 4px 0
+    }
+
+    #rules li b {
+      color: var(--ink)
+    }
+
+    #rules .close {
+      width: 100%;
+      margin-top: 8px;
+      font-weight: 700;
+      background: var(--felt);
+      color: #fff
+    }
+
     .set {
       display: flex;
       flex-wrap: wrap;
@@ -565,7 +655,10 @@
 
 <body>
   <div class="wrap">
-    <a class="home" href="./">← All games</a>
+    <div class="topbar">
+      <a class="home" href="./">← All games</a>
+      <button class="help-btn" id="rulesBtn" aria-label="Game rules" title="Rules">?</button>
+    </div>
     <header>
       <h1><svg viewBox="0 0 48 48" aria-hidden="true">
           <rect x="3" y="5" width="40" height="40" rx="9" fill="#00000033" />
@@ -613,6 +706,31 @@
       <h3 id="dlgT"></h3>
       <p id="dlgP"></p>
       <div class="row"><button id="dlgNo"></button><button id="dlgOk" class="ok"></button></div>
+    </div>
+  </div>
+<div id="rules" hidden>
+    <div class="box" role="dialog" aria-modal="true" aria-labelledby="rulesT">
+      <h3 id="rulesT">5000 Rules</h3>
+      <p>Roll the dice, set aside scoring dice after each throw, and decide whether to <b>bank</b> your points or risk them by rolling again. First player to reach the target (default <b>5,000</b>) wins.</p>
+      <h4>Scoring</h4>
+      <p>To begin scoring, you must score at least <b>500 points</b>.</p>
+      <ul>
+        <li><b>Single 1:</b> 100 pts</li>
+        <li><b>Single 5:</b> 50 pts</li>
+        <li><b>Three 1s:</b> 1,000 pts</li>
+        <li><b>Three of a kind (2–6):</b> face value × 100 (e.g. three 4s = 400)</li>
+        <li><b>Straight (1–5 or 2–6):</b> 500 pts</li>
+        <li><b>Full house (a, a, b, b, b):</b> a × b × 100</li>
+        <li><b>Five 1s in one throw:</b> You win immediately!</li>
+      </ul>
+      <p>Three of a kind and straights must be scored in one throw.</p>
+      <h4>Turn flow</h4>
+      <ul>
+        <li><b>Bust:</b> If a roll scores 0, you lose all unbanked points for that turn.</li>
+        <li><b>Hot dice:</b> If all dice score, you have to pick them all up and keep rolling.</li>
+        <li><b>Must land exactly:</b> When enabled in the header, points that would push you over the target don't count.</li>
+      </ul>
+      <button class="close" id="rulesClose">Got it</button>
     </div>
   </div>
   <div id="toast" role="status"></div>
@@ -768,7 +886,15 @@
       $('newgame').onclick = () => ask('Start a new game?', 'Removes all players and scores.', 'New game', 'Cancel', () => { snap(); S.players = []; S.cur = 0; S.log = []; render() });
       $('target').addEventListener('change', e => { const v = Math.round(+e.target.value); if (v >= 50) { S.target = v; render() } else e.target.value = S.target });
       $('exact').addEventListener('change', e => { S.exact = e.target.checked; render() });
-      document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('dlg').hidden) $('dlg').hidden = true });
+      $('rulesBtn').onclick = () => { $('rules').hidden = false; $('rulesClose').focus() };
+      $('rulesClose').onclick = () => { $('rules').hidden = true };
+      $('rules').addEventListener('click', e => { if (e.target === $('rules')) $('rules').hidden = true });
+      document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') {
+          if (!$('dlg').hidden) $('dlg').hidden = true;
+          if (!$('rules').hidden) $('rules').hidden = true;
+        }
+      });
 
       S.players.slice().reverse().forEach(p => { if (!recent.some(r => r.toLowerCase() === p.name.toLowerCase())) remember(p.name) });
       render();
